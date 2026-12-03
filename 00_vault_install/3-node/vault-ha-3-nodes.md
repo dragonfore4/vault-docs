@@ -14,22 +14,22 @@ vault/
 
 ```bash
 # Folders
-mkdir -p ~/vault/config ~/vault/data
-cd ~/vault
+mkdir -p /app/vault/config /app/vault/data
+cd /app/vault
 
 # compose.yaml
 cat > compose.yaml <<'YAML'
 services:
   vault:
-    image: kcshbr83.kcs/docker-hub/hashicorp/vault:latest
+    image: kcshbr83.kcs/docker-hub/hashicorp/vault:2.2.2
     container_name: vault
+    user: "40001:4000"
     ports:
       - "8200:8200"
       - "8201:8201"
-    cap_add:
-      - IPC_LOCK
     environment:
       VAULT_ADDR: "http://127.0.0.1:8200"
+      HOME: "/tmp"
     volumes:
       - ./config:/vault/config:ro
       - ./data:/vault/data:rw
@@ -66,11 +66,7 @@ api_addr     = "http://<THIS_NODE_IP>:8200"  # CHANGE per node
 cluster_addr = "http://<THIS_NODE_IP>:8201"  # CHANGE per node
 HCL
 
-# data/ must be owned by the vault user inside the container (uid 100, gid 1000)
-sudo chown -R 100:1000 data
 ```
-
-> **Why `chown 100:1000`:** the container runs Vault as user `vault` (uid `100`, gid `1000`). If `data/` is owned by root or your user, Vault cannot write the Raft files and fails with `permission denied`.
 
 ## Per-node values
 
@@ -105,7 +101,6 @@ docker exec -e VAULT_TOKEN=<root_token> vault vault operator raft list-peers
 
 ## Common mistakes
 
-- `data/` not owned by `100:1000` (`permission denied` in `docker logs vault`).
 - Duplicate `node_id`.
 - `api_addr` / `cluster_addr` not the node's own IP.
 - Extra files in `config/`.
