@@ -76,8 +76,13 @@ vault policy read kgov-read
 
 **Goal:** give the app its own login that is tied to the `kgov-read` policy.
 
-```bash
-# 2.1 Enable the AppRole login method
+Run these **inside the container shell** (after `docker exec -it vault sh`). Do not add `docker exec`.
+
+```sh
+# Check the login first (if this fails, run `vault login` with the root token)
+vault token lookup
+
+# 2.1 Enable the AppRole login method (if it exists, "path is already in use" is fine)
 vault auth enable approle
 
 # 2.2 Create the role: tokens get the kgov-read policy, live 1h (max 4h)
@@ -86,39 +91,43 @@ vault write auth/approle/role/kgov-read-role \
   token_ttl=1h \
   token_max_ttl=4h
 
-# 2.3 Get the role-id
-vault read auth/approle/role/kgov-read-role/role-id
+# 2.3 Get the role-id (kept in $ROLE_ID for 2.5)
+ROLE_ID=$(vault read -field=role_id auth/approle/role/kgov-read-role/role-id)
+echo "role-id=$ROLE_ID"
 
-# 2.4 Create a secret-id
-#     !!! SAVE THE `secret_id` VALUE IMMEDIATELY !!!
+# 2.4 Create a secret-id (kept in $SECRET_ID for 2.5)
+#     !!! SAVE IT IMMEDIATELY !!!
 #     It is shown ONLY ONCE. Vault cannot show it again.
-#     If you lose it, you must create a new one (run this command again).
-vault write -f auth/approle/role/kgov-read-role/secret-id
+#     Each run creates a NEW secret-id. Run this only when you need one.
+SECRET_ID=$(vault write -f -field=secret_id auth/approle/role/kgov-read-role/secret-id)
+echo "secret_id=$SECRET_ID"
 ```
 
-> **MUST SAVE both values now, in one place** (a password manager or a safe note). Copy the `role_id` from 2.3 and the `secret_id` from 2.4. You need them for 2.5 (test) and ESO Step 4. Do not put them in Git or YAML.
+> **MUST SAVE both lines now, in one place** (a password manager or a safe note). The variables exist only in this shell: if you type `exit`, the secret-id is lost and you must create a new one. Do not put them in Git or YAML.
+
+**Shortcut:** `./20_approle-get.sh` runs 2.3 and 2.4 and prints both values (`--role-id-only` skips the new secret-id). Run it on the Vault VM after `vault login`.
 
 Think of it as username + password. `secret_id_ttl` is unset (lab), so the secret-id never expires. In production, set it and rotate.
 
 | Value | Secret? | Where it goes |
 |-------|---------|---------------|
-| `role-id` | No (username) | `roleId` in `../20_ESO/30_clustersecretstore-vault-approle-kgov.yaml` (ESO 4.1) |
-| `secret-id` | **Yes** (password) | Secret `vault-approle` in cluster B (ESO 4.2). Never in Git. |
+| `role-id` | No (username) | `roleId` in `../20_ESO/30_clustersecretstore-vault-approle-kgov.yaml` (ESO 4.3) |
+| `secret-id` | **Yes** (password) | Secret `vault-approle` in cluster B (ESO 4.1). Never in Git. |
 
 ### 2.5 Test the login
 
-Confirms the role works and the policy limits it, before you hand the secret-id to cluster B.
+Still inside the container. Confirms the role works and the policy limits it, before you hand the secret-id to cluster B.
 
-```bash
-docker exec vault vault write auth/approle/login role_id=<role_id> secret_id=<secret_id>
+```sh
+# Log in with AppRole and keep only the token
+APP_TOKEN=$(vault write -field=token auth/approle/login role_id="$ROLE_ID" secret_id="$SECRET_ID")
 
-# Use the returned token: kgov/* works, everything else is denied
-docker exec -e VAULT_TOKEN=<token> vault vault kv get secret/kgov/dev/redis   # works
-docker exec -e VAULT_TOKEN=<token> vault vault kv get secret/other/path        # permission denied
+VAULT_TOKEN="$APP_TOKEN" vault kv get secret/kgov/dev/redis    # works
+VAULT_TOKEN="$APP_TOKEN" vault kv get secret/other/path        # permission denied
 ```
 
-If login fails, fix the role or secret-id before continuing.
+If login fails, check the role (`vault read auth/approle/role/kgov-read-role`) and make sure `$SECRET_ID` is the newest one.
 
-### 2.6 Store the secret-id in cluster
+### 2.6 Store the secret-id in cluster B
 
-Not in this doc. Continue in `../20_ESO/eso-install.md` (step 4.2), which creates the Kubernetes Secret `vault-approle` in cluster B.
+On the **kubectl machine** (not the Vault VM), run `../20_ESO/25_vault-approle-secret.sh` and paste the `secret_id`. Or follow `../20_ESO/eso-install.md` (Step 4.1). Then run `exit` to leave the container.
