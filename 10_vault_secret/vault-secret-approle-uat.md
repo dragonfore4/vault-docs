@@ -55,8 +55,7 @@ vault kv put secret/kgov/uat/redis \
 Gives read-only access to `kgov/`. KV v2 splits storage into `data/` (the values) and `metadata/` (versions, list), so the policy needs both paths.
 
 ```bash
-# Run from the host (-i reads the policy from stdin)
-docker exec -i vault vault policy write kgov-read - <<'POLICY'
+vault policy write kgov-read - <<'POLICY'
 path "secret/data/kgov/*" {
   capabilities = ["read"]
 }

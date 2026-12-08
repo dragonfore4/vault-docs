@@ -105,7 +105,7 @@ Steps 4.1 and 4.2 run `vault` on the Vault **leader** after `vault login` (see `
 
 ### 4.1 Get the role-id
 
-On the Vault leader:
+On the Vault leader: (YOU already did this)
 
 ```bash
 docker exec vault vault read -field=role_id auth/approle/role/kgov-read-role/role-id
@@ -126,7 +126,7 @@ The role-id does not change unless the role is deleted and created again, so you
 
 ### 4.2 Create the secret-id and store it in cluster B
 
-On the Vault leader, create a new secret-id:
+On the Vault leader, create a new secret-id: (YOU already did this)
 
 ```bash
 docker exec vault vault write -f auth/approle/role/kgov-read-role/secret-id
@@ -145,15 +145,6 @@ secret_id_ttl         0s
 
 - Copy `secret_id`. Vault shows it **only once**. If you lose it, create a new one.
 - `secret_id_accessor` is a reference you can use later to look up or revoke this secret-id. It cannot be used to log in.
-- `secret_id_ttl 0s` means it never expires (lab setting, see `10_vault_secret`).
-
-Optional: test the pair before you store it:
-
-```bash
-docker exec vault vault write auth/approle/login role_id=<role_id> secret_id=<secret_id>
-```
-
-It should return a `token` with policy `kgov-read`.
 
 On cluster B, store the secret-id as a Kubernetes Secret:
 
@@ -231,7 +222,14 @@ Paths outside `kgov/` give `permission denied` (policy `kgov-read`).
 
 ```bash
 kubectl create namespace demo2
-kubectl apply -f 40_clusterexternalsecret-kafka.yaml
+```
+#### 5.1.1 For Dev - Select only one
+```
+kubectl apply -f 40_clusterexternalsecret-kafka-dev.yaml
+```
+#### 5.1.1 For UAT - Select only one
+```
+kubectl apply -f 40_clusterexternalsecret-kafka-uat.yaml
 ```
 
 ### 5.2 Check

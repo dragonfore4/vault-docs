@@ -1,14 +1,14 @@
 services:
   vault:
-    image: kcshbr83.kcs/docker-hub/hashicorp/vault:latest
+    image: kcshbr83.kcs/docker-hub/hashicorp/vault:2.2.2
     container_name: vault
+    user: "40001:4000"
     ports:
       - "8200:8200"
       - "8201:8201"
-    cap_add:
-      - IPC_LOCK
     environment:
       VAULT_ADDR: "http://127.0.0.1:8200"
+      HOME: "/tmp"
     volumes:
       - ./config:/vault/config:ro
       - ./data:/vault/data:rw
