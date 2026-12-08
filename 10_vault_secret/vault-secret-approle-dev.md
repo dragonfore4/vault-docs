@@ -96,15 +96,14 @@ vault read auth/approle/role/kgov-read-role/role-id
 vault write -f auth/approle/role/kgov-read-role/secret-id
 ```
 
-> **MUST SAVE: copy the `secret_id` from the output now.**
-> You need it for 2.5 (test) and `../20_ESO/eso-install.md` step 4.2 (cluster B). Store it in a password manager or a safe note until step 4.2 is done. Do not put it in Git.
+> **MUST SAVE both values now, in one place** (a password manager or a safe note). Copy the `role_id` from 2.3 and the `secret_id` from 2.4. You need them for 2.5 (test) and ESO Step 4. Do not put them in Git or YAML.
 
 Think of it as username + password. `secret_id_ttl` is unset (lab), so the secret-id never expires. In production, set it and rotate.
 
 | Value | Secret? | Where it goes |
 |-------|---------|---------------|
-| `role-id` | No (username) | `ClusterSecretStore` YAML (`31_clustersecretstore-vault-approle.yaml`) |
-| `secret-id` | **Yes** (password) | Kubernetes Secret in cluster B. Never in Git. |
+| `role-id` | No (username) | `roleId` in `../20_ESO/30_clustersecretstore-vault-approle-kgov.yaml` (ESO 4.1) |
+| `secret-id` | **Yes** (password) | Secret `vault-approle` in cluster B (ESO 4.2). Never in Git. |
 
 ### 2.5 Test the login
 
