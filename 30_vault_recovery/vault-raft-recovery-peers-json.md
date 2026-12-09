@@ -11,8 +11,8 @@ From `config/vault.hcl` on the survivor:
 | `id` | `node_id` in `storage "raft"` (must match exactly) | `vault-1` |
 | `address` | this node's `cluster_addr` host + port **8201** (not 8200), no `http://` | `13.251.124.180:8201` |
 
-## Step 2: Create peers.json
-
+## Step 2: Create peers.json on the survivor
+#### Do it on survivor
 Stop Vault and back up the data folder first:
 
 ```bash
@@ -39,6 +39,7 @@ EOF
 List **only the survivor**. `non_voter` is optional (default `false`).
 
 ## Step 3: Start and unseal
+#### Do it on survivor
 
 ```bash
 docker compose up -d
@@ -60,6 +61,7 @@ docker exec -it vault vault operator unseal
 ```
 
 ## Step 4: Verify
+#### Do it on survivor
 
 ```bash
 docker exec -it vault vault login
@@ -88,7 +90,8 @@ On each recovered node:
    ```bash
    docker compose stop
    cp -a data data.old-$(date +%Y%m%d-%H%M%S)
-   rm -rf data/*
+   rm -rf data/
+   mkdir data/
    ```
 2. Start Vault. `retry_join` in `vault.hcl` should join the leader by itself.
    ```bash
@@ -130,16 +133,6 @@ Use this only if the 2 DCs return **soon**, with the **same addresses and health
 
 Put the **same file** on every node you want to restore, then restart them. Quorum returns once 2 of 3 are up.
 </details>
-
-## After recovery
-
-- `raft list-peers` shows 3 voters and one leader.
-- Every node is unsealed (a restart does not keep the unsealed state).
-- Take a snapshot and copy it **off the server**:
-  ```bash
-  docker exec vault vault operator raft snapshot save /vault/data/backup.snap
-  ```
-- Delete `data.backup-*` and `data.old-*` only when everything works. They contain Vault data, so keep them safe until then.
 
 ## Common mistakes
 
