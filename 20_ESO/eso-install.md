@@ -72,8 +72,6 @@ sed -i '' 's#ghcr.io/external-secrets/external-secrets:v2.14.0#kcshbr83.kcs/dock
 
 | Input | Source | Destination | Secret? |
 |-------|--------|-------------|---------|
-| Input | Source | Destination | Secret? |
-|-------|--------|-------------|---------|
 | secret-id | AppRole doc 2.4 | Secret `external-secrets/vault-approle`, key `secret-id` (4.1) | **Yes** |
 | Vault URL | Your Vault endpoint | `server` in the YAML (4.2) | No |
 | role-id | AppRole doc 2.3 | `roleId` in the YAML (4.3) | No |
@@ -210,6 +208,60 @@ kubectl delete -f 40_clusterexternalsecret-kafka-dev.yaml   # or -uat
 ```
 
 This also deletes the `ExternalSecret` and Secret `kafka`. Stop pods that use it first.
+
+---
+#### Force reload
+
+<details>
+<summary>Force reload the css and ces (click to expand) you can skip this</summary>
+
+Use these when you don't want to wait for `refreshInterval`, or after you change something the controller only reads at startup.
+
+### Reload the store (css)
+
+The store has no refresh interval. Use this after you change the YAML, the `vault-approle` Secret or the CA.
+
+```bash
+# Note the Valid event count and age
+kubectl describe css vault-backend | grep Valid
+
+# Force a reconcile. The ESO docs list force-sync only for ExternalSecret and ClusterExternalSecret,
+# so confirm with the event count below. If it does not change, use the restart further down.
+kubectl annotate clustersecretstore vault-backend force-sync=$(date +%s) --overwrite
+sleep 3
+
+# Check: the event count goes up by 1 and the age drops to a few seconds
+kubectl describe css vault-backend | grep Valid
+kubectl get css vault-backend    # STATUS Valid, READY True
+```
+
+If you replaced the `vault-approle` Secret or the CA and the store keeps the old result, restart the controller. It is safe: existing Secrets stay, and syncing pauses for a few seconds.
+
+```bash
+kubectl -n external-secrets rollout restart deployment external-secrets
+```
+
+A `Valid` status only proves ESO could log in. For a full proof, see 5.3.
+
+### Reload the secret (ces)
+
+Annotating the ces refreshes **all** the `ExternalSecret`s it created:
+
+```bash
+kubectl annotate clusterexternalsecret kafka-uat external-secrets.io/force-sync=$(date +%s) --overwrite
+
+# Check: refreshTime should be a few seconds ago
+kubectl -n demo2 get externalsecret kafka -o jsonpath='{.status.refreshTime}{"\n"}'
+kubectl -n demo2 get secret kafka -o jsonpath='{.data.KGOV_KAFKA_PASSWORD}' | base64 -d; echo
+```
+
+To refresh one namespace only, annotate its `ExternalSecret` instead:
+
+```bash
+kubectl -n demo2 annotate externalsecret kafka force-sync=$(date +%s) --overwrite
+```
+
+</details>
 
 ## Troubleshooting
 
