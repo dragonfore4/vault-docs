@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: regcred
+  namespace: external-secrets
+type: kubernetes.io/dockerconfigjson
+data:
+  .dockerconfigjson: eyJhdXRocyI6IHsia2NzaGJyODMua2NzIjogeyJ1c2VybmFtZSI6ICJrZ292dXNyMDEiLCAicGFzc3dvcmQiOiAia2dvdnVzcjAxT25seSIsICJhdXRoIjogImEyZHZkblZ6Y2pBeE9tdG5iM1oxYzNJd01VOXViSGs9In19fQ==

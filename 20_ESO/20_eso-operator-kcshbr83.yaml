@@ -34366,6 +34366,8 @@ spec:
     spec:
       serviceAccountName: external-secrets-cert-controller
       automountServiceAccountToken: true
+      imagePullSecrets:
+        - name: regcred
       hostNetwork: false
       containers:
         - name: cert-controller
@@ -34380,7 +34382,7 @@ spec:
             seccompProfile:
               type: RuntimeDefault
           # image: ghcr.io/external-secrets/external-secrets:v2.14.0
-          image: kcshbr83.kcs/docker-dhi/external-secrets:2.14.0
+          image: kcshbr83.kcs/kgov-nonprod/eso/external-secrets:2.14.0
           imagePullPolicy: IfNotPresent
           args:
           - certcontroller
@@ -34442,6 +34444,8 @@ spec:
     spec:
       serviceAccountName: external-secrets
       automountServiceAccountToken: true
+      imagePullSecrets:
+        - name: regcred
       hostNetwork: false
       containers:
         - name: external-secrets
@@ -34456,7 +34460,7 @@ spec:
             seccompProfile:
               type: RuntimeDefault
           # image: ghcr.io/external-secrets/external-secrets:v2.14.0
-          image: kcshbr83.kcs/docker-dhi/external-secrets:2.14.0
+          image: kcshbr83.kcs/kgov-nonprod/eso/external-secrets:2.14.0
           imagePullPolicy: IfNotPresent
           args:
           - --concurrent=1
@@ -34503,6 +34507,8 @@ spec:
       hostNetwork: false
       serviceAccountName: external-secrets-webhook
       automountServiceAccountToken: true
+      imagePullSecrets:
+        - name: regcred
       containers:
         - name: webhook
           securityContext:
@@ -34516,7 +34522,7 @@ spec:
             seccompProfile:
               type: RuntimeDefault
           # image: ghcr.io/external-secrets/external-secrets:v2.14.0
-          image: kcshbr83.kcs/docker-dhi/external-secrets:2.14.0
+          image: kcshbr83.kcs/kgov-nonprod/eso/external-secrets:2.14.0
           imagePullPolicy: IfNotPresent
           args:
           - webhook
