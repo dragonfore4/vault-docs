@@ -1,4 +1,4 @@
-# Vault – 1 Node (Raft)
+# Vault – 1 Node (Raft, HTTPS with internal CA)
 
 For learning/testing only (no HA).
 
@@ -6,8 +6,23 @@ For learning/testing only (no HA).
 vault/
 ├── compose.yaml
 ├── config/
-│   └── vault.hcl      # only this file in config/
+│   ├── vault.hcl                                  # Vault config (loaded by Vault)
+│   ├── wildcard.kgov.gtbnonprd.vayuktbcs.cer      # TLS certificate (full chain)
+│   ├── wildcard.kgov.gtbnonprd.vayuktbcs.key      # TLS private key
+│   └── ca.crt                                     # internal CA (for clients and ESO)
 └── data/              # owner must be 100:1000
+```
+
+Vault terminates TLS itself. If an ingress or load balancer terminates TLS instead, skip Step 0 and keep `http://` and `tls_disable = 1`.
+
+## Step 0: TLS files
+
+Put the certificate, key and CA in `config/`:
+
+```bash
+cd /app/vault/config
+ls -l
+# expect: vault.hcl, wildcard.kgov.gtbnonprd.vayuktbcs.cer, wildcard.kgov.gtbnonprd.vayuktbcs.key, ca.crt
 ```
 
 ## Step 1: Create the folder and files
@@ -21,14 +36,15 @@ cd /app/vault
 cat > compose.yaml <<'YAML'
 services:
   vault:
-    image: kcshbr83.kcs/docker-hub/hashicorp/vault:2.2.2
+    image: kcshbr83.kcs/kgov-nonprod/vault/vault:2.2.2 # YOU MIGHT NEED TO CHANGE THIS
     container_name: vault
     user: "40001:4000"
     ports:
       - "8200:8200"
       - "8201:8201"
     environment:
-      VAULT_ADDR: "http://127.0.0.1:8200"
+      VAULT_ADDR: "https://127.0.0.1:8200"
+      VAULT_CACERT: "/vault/config/ca.crt"
       HOME: "/tmp"
     volumes:
       - ./config:/vault/config:ro
@@ -36,7 +52,7 @@ services:
     command: vault server -config=/vault/config/vault.hcl
 YAML
 
-# config/vault.hcl (use the server IP instead of 127.0.0.1 if you access Vault remotely)
+# config/vault.hcl
 cat > config/vault.hcl <<'HCL'
 ui            = true
 disable_mlock = true
@@ -49,11 +65,12 @@ storage "raft" {
 listener "tcp" {
   address         = "0.0.0.0:8200"
   cluster_address = "0.0.0.0:8201"
-  tls_disable     = 1
+  tls_cert_file   = "/vault/config/wildcard.kgov.gtbnonprd.vayuktbcs.cer"
+  tls_key_file    = "/vault/config/wildcard.kgov.gtbnonprd.vayuktbcs.key"
 }
 
-api_addr     = "http://<HOST_IP>:8200" # CHANGE
-cluster_addr = "http://<HOST_IP>:8201" # CHANGE
+api_addr     = "https://<HOST_IP>:8200" # CHANGE (an IP or name in the certificate SAN)
+cluster_addr = "https://<HOST_IP>:8201" # CHANGE
 HCL
 ```
 
@@ -67,10 +84,19 @@ docker exec -it vault vault operator unseal # run 3 times with different keys
 docker exec vault vault status
 ```
 
+Check TLS from any machine that has `ca.crt` (expect `200`, or `503` if sealed):
+
+```bash
+curl -sS --cacert ca.crt -o /dev/null -w '%{http_code}\n' https://<VAULT_DNS_NAME>:8200/v1/sys/health
+```
+
 ## Difference from 3-node
 
 No `retry_join`, no failover.
 
 ## Common mistakes
 
-- Extra files in `config/`.
+- Extra `.hcl` files in `config/`. Vault loads every `.hcl` file in that folder.
+- `.cer` without the intermediate CA, or a SAN that misses the IP or name you use.
+- `.key` not readable by user `40001:4000` (Vault fails to start with a permission error).
+- `tls_disable = 1` left in the listener while clients use `https://`.

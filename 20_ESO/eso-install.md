@@ -75,7 +75,7 @@ sed -i '' 's#ghcr.io/external-secrets/external-secrets:v2.14.0#kcshbr83.kcs/dock
 | secret-id | AppRole doc 2.4 | Secret `external-secrets/vault-approle`, key `secret-id` (4.1) | **Yes** |
 | Vault URL | Your Vault endpoint | `server` in the YAML (4.2) | No |
 | role-id | AppRole doc 2.3 | `roleId` in the YAML (4.3) | No |
-| CA certificate | Vault HTTPS endpoint | ConfigMap `external-secrets/vault-ca`, key `ca.crt` (4.4) | No |
+| CA certificate (HTTPS only) | Ingress/PKI team, or the Vault HTTPS endpoint | ConfigMap `external-secrets/vault-ca`, key `ca.crt`, and `caProvider` in the YAML (4.4) | No |
 
 The IDs are created once in `10_vault_secret/vault-secret-approle-dev.md` or `-uat.md` (Part 2), whichever matches your environment. Do not run the Vault commands again here. Run `kubectl` commands against cluster B.
 
@@ -95,11 +95,11 @@ Never put the secret-id in YAML or Git. To rotate, delete the Secret and create 
 
 ### 4.2 Vault URL
 
-In `30_clustersecretstore-vault-approle-kgov.yaml`, replace `<vault-url>` with your Vault HTTPS URL (reachable from cluster B):
+In `30_clustersecretstore-vault-approle-kgov.yaml`, set `server` to your Vault HTTPS URL (reachable from cluster B). Example below is `dev-vault`; change the host for other environments:
 
 ```yaml
     vault:
-      server: "<vault-url>"    # for example http://192.9.9.9:8200 or https://dev-ingress-channel.kgov.gtbnonprd.vayuktbcs
+      server: "https://dev-vault.kgov.gtbnonprd.vayuktbcs:8200"    # your Vault URL: scheme, host and port only, no /ui/... path
       path: "secret"           # KV mount, leave as is
       version: "v2"            # KV v2, leave as is
 ```
@@ -117,36 +117,48 @@ Copy `role_id` from AppRole doc 2.3 into the same YAML:
 
 It does not change unless the role is recreated, and it is safe to commit.
 
-<details>
-<summary>4.4 CA certificate (not needed now)</summary>
+### 4.4 CA certificate (needed when `server` is HTTPS)
 
-### 4.4 CA certificate
-
-ESO must trust the certificate of the `server` URL.
+ESO must trust the certificate of the `server` URL. Skip this step only if `server` is `http://`.
 
 **Best:** get the root and intermediate CA (PEM) from the ingress or PKI team.
 
-**Or** extract it with `openssl` (host name only, no `https://`):
+**Or** extract it with `openssl` (host and port, no `https://`, no path):
 
 ```bash
 # Save all CA certificates (every block except the server certificate)
-openssl s_client -connect <vault-host>:443 -servername <vault-host> -showcerts </dev/null 2>/dev/null \
+openssl s_client -connect dev-vault.kgov.gtbnonprd.vayuktbcs:8200 -servername dev-vault.kgov.gtbnonprd.vayuktbcs -showcerts </dev/null 2>/dev/null \
   | awk '/BEGIN CERTIFICATE/{n++} n>1 && /BEGIN CERTIFICATE/,/END CERTIFICATE/' > ca.crt
 
 # Verify: expect "Verify return code: 0 (ok)"
-openssl s_client -connect <vault-host>:443 -servername <vault-host> -CAfile ca.crt </dev/null 2>/dev/null \
+openssl s_client -connect dev-vault.kgov.gtbnonprd.vayuktbcs:8200 -servername dev-vault.kgov.gtbnonprd.vayuktbcs -CAfile ca.crt </dev/null 2>/dev/null \
   | grep "Verify return code"
 ```
 
 If `ca.crt` is empty, the server sends only its own certificate. Ask the PKI team.
 
+Create the ConfigMap (the key must be `ca.crt`):
+
 ```bash
 kubectl -n external-secrets create configmap vault-ca --from-file=ca.crt=ca.crt
+kubectl -n external-secrets get configmap vault-ca -o jsonpath='{.data.ca\.crt}' | openssl x509 -noout -subject -enddate   # check
 ```
 
-> If Vault runs with `tls_disable = 1`, an ingress or load balancer terminates HTTPS. Use the CA of **that** endpoint.
+Then enable `caProvider` in `30_clustersecretstore-vault-approle-kgov.yaml` (uncomment it). The name and key must match the ConfigMap. `namespace` is required for a ClusterSecretStore:
 
-</details>
+```yaml
+    vault:
+      server: "https://dev-vault.kgov.gtbnonprd.vayuktbcs:8200"
+      caProvider:
+        type: ConfigMap
+        name: vault-ca
+        key: ca.crt
+        namespace: external-secrets
+```
+
+If you renew the CA later, update the ConfigMap, then reload the store (see Force reload).
+
+> If Vault runs with `tls_disable = 1`, an ingress or load balancer terminates HTTPS. Use the CA of **that** endpoint.
 
 ### 4.5 Apply
 
@@ -269,7 +281,7 @@ kubectl -n demo2 annotate externalsecret kafka force-sync=$(date +%s) --overwrit
 |---------|--------------|
 | `metadata.annotations: Too long` | CRDs applied without `--server-side` |
 | `failed calling webhook ...` | Webhook pod not ready. Wait and re-apply. |
-| `x509: certificate signed by unknown authority` | Wrong or missing `vault-ca` ConfigMap |
+| `x509: certificate signed by unknown authority` | `caProvider` not enabled in the store YAML, or wrong or missing `vault-ca` ConfigMap (name, key or namespace) |
 | `invalid role or secret ID` | Wrong `roleId`, or `vault-approle` holds an old secret-id |
 | ExternalSecret `permission denied` | Path outside `kgov/`, or `key` includes `data/` |
 | `ClusterExternalSecret` provisions nothing | Namespace missing, or not in `namespaceSelectors` |
